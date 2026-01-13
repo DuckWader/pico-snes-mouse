@@ -1,0 +1,74 @@
+; ==============================================================================
+; WS2812 (NeoPixel) PIO Driver
+; ==============================================================================
+; 
+; WS2812 Protocol:
+; - Bit 0: 0.4µs high, 0.85µs low
+; - Bit 1: 0.8µs high, 0.45µs low
+; - Reset: >50µs low
+;
+; This PIO program sends data at 800kHz (1.25µs per bit).
+; Data format: 8 bits green, 8 bits red, 8 bits blue (GRB, MSB first)
+;
+; Based on pico-examples ws2812 driver.
+; ==============================================================================
+
+.program ws2812
+.side_set 1
+
+; Timings at 800kHz (T = 1.25µs):
+; T0H = 0.4µs  = 0.32T
+; T0L = 0.85µs = 0.68T
+; T1H = 0.8µs  = 0.64T  
+; T1L = 0.45µs = 0.36T
+;
+; We use cycles: T1=2, T2=5, T3=3 at 10 cycles/bit (800kHz from 8MHz)
+;
+; Bit = 0: HIGH for T1 cycles, LOW for T2+T3 cycles
+; Bit = 1: HIGH for T1+T2 cycles, LOW for T3 cycles
+
+.define public T1 2
+.define public T2 5
+.define public T3 3
+
+.wrap_target
+bitloop:
+    out x, 1       side 0 [T3 - 1]    ; Get next bit into X, drive low for T3
+    jmp !x do_zero side 1 [T1 - 1]    ; If 0, jump to do_zero, drive high for T1
+do_one:
+    jmp bitloop    side 1 [T2 - 1]    ; Bit 1: stay high for T2, then loop
+do_zero:
+    nop            side 0 [T2 - 1]    ; Bit 0: drive low for T2
+.wrap
+
+% c-sdk {
+#include "hardware/clocks.h"
+
+/**
+ * @brief Initialize WS2812 PIO state machine
+ *
+ * @param pio PIO instance (pio0 or pio1)
+ * @param sm State machine number (0-3)
+ * @param offset Program offset in PIO instruction memory
+ * @param pin GPIO pin connected to WS2812 data line
+ * @param freq Desired bit frequency (800000 for 800kHz)
+ */
+static inline void ws2812_program_init(PIO pio, uint sm, uint offset, uint pin, float freq) {
+    pio_gpio_init(pio, pin);
+    pio_sm_set_consecutive_pindirs(pio, sm, pin, 1, true);  // Output
+
+    pio_sm_config c = ws2812_program_get_default_config(offset);
+    sm_config_set_sideset_pins(&c, pin);
+    sm_config_set_out_shift(&c, false, true, 24);  // Shift left, autopull at 24 bits
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
+    
+    // Calculate clock divider for desired frequency
+    // We need 10 cycles per bit (T1+T2+T3 = 2+5+3 = 10)
+    float div = clock_get_hz(clk_sys) / (freq * 10.0f);
+    sm_config_set_clkdiv(&c, div);
+
+    pio_sm_init(pio, sm, offset, &c);
+    pio_sm_set_enabled(pio, sm, true);
+}
+%}
+
