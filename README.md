@@ -103,7 +103,7 @@ Pin 7: GND
 ### Clone Repository
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/pico-snes-mouse.git
+git clone https://github.com/DuckWader/pico-snes-mouse.git
 cd pico-snes-mouse/firmware
 ```
 
