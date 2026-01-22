@@ -135,11 +135,13 @@ static void gpio_irq_handler(uint gpio, uint32_t events) {
             g_shift_reg = packet;
             g_last_packet = packet;
             g_bit_index = 0;
+            
+            // Output first bit on LATCH rising edge (standard, LSB first: bit0)
+            set_data_bit(g_shift_reg & 0x01);
         }
         
         if (events & GPIO_IRQ_EDGE_FALL) {
-            // LATCH falling edge: Output first bit (bit0)
-            set_data_bit(g_shift_reg & 0x01);
+            // LATCH falling edge: mark as low
         }
     }
     else if (gpio == SNES_CLOCK_PIN) {
@@ -173,10 +175,10 @@ void snes_gamepad_init(void) {
     int lock_num = spin_lock_claim_unused(true);
     g_gamepad_lock = spin_lock_init(lock_num);
     
-    // Configure LATCH pin (input with pull-down)
+    // Configure LATCH pin (input with pull-up)
     gpio_init(SNES_LATCH_PIN);
     gpio_set_dir(SNES_LATCH_PIN, GPIO_IN);
-    gpio_pull_down(SNES_LATCH_PIN);
+    gpio_pull_up(SNES_LATCH_PIN);
     
     // Configure CLOCK pin (input with pull-up)
     gpio_init(SNES_CLOCK_PIN);

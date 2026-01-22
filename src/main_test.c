@@ -263,13 +263,7 @@ static void gpio_irq_handler(uint gpio, uint32_t events) {
             g_dy = 0;
             g_wheel = 0;
             
-            // Do NOT output first bit yet - wait for LATCH falling
-        }
-        
-        if (events & GPIO_IRQ_EDGE_FALL) {
-            // LATCH falling: output first bit now
-            g_latch_high = false;
-            
+            // Output first bit on LATCH rising edge (standard)
             if (g_mode == TEST_MODE_MOUSE) {
                 // Mouse mode: MSB first (bit31)
                 set_data_bit((g_shift_reg >> 31) & 0x01);
@@ -277,6 +271,11 @@ static void gpio_irq_handler(uint gpio, uint32_t events) {
                 // Gamepad mode: LSB first (bit0)
                 set_data_bit(g_shift_reg & 0x01);
             }
+        }
+        
+        if (events & GPIO_IRQ_EDGE_FALL) {
+            // LATCH falling: mark as low
+            g_latch_high = false;
         }
     }
     
@@ -750,7 +749,7 @@ int main(void) {
     
     gpio_init(SNES_LATCH_PIN);
     gpio_set_dir(SNES_LATCH_PIN, GPIO_IN);
-    gpio_pull_down(SNES_LATCH_PIN);
+    gpio_pull_up(SNES_LATCH_PIN);
     
     gpio_init(SNES_CLOCK_PIN);
     gpio_set_dir(SNES_CLOCK_PIN, GPIO_IN);

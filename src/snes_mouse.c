@@ -245,16 +245,14 @@ static void gpio_irq_handler(uint gpio, uint32_t events) {
             g_shift_reg = build_packet(buttons, dx, dy);
             g_bit_index = 0;
             
-            // Do NOT output first bit yet - wait for LATCH falling
+            // Output first bit on LATCH rising edge (standard)
+            // This ensures DATA is stable before first CLOCK falling (when SNES samples)
+            set_data_bit((g_shift_reg >> 31) & 0x01);
         }
         
         if (events & GPIO_IRQ_EDGE_FALL) {
-            // LATCH falling edge: Output first bit now
-            // This ensures DATA is stable before first CLOCK falling (when SNES samples)
+            // LATCH falling edge: mark as low
             g_latch_high = false;
-            
-            // Output first bit (MSB first: bit31)
-            set_data_bit((g_shift_reg >> 31) & 0x01);
         }
     }
     else if (gpio == SNES_CLOCK_PIN) {
@@ -314,10 +312,10 @@ void snes_mouse_init(void) {
     int lock_num = spin_lock_claim_unused(true);
     g_snes_lock = spin_lock_init(lock_num);
     
-    // Configure LATCH pin (input with pull-down)
+    // Configure LATCH pin (input with pull-up)
     gpio_init(SNES_LATCH_PIN);
     gpio_set_dir(SNES_LATCH_PIN, GPIO_IN);
-    gpio_pull_down(SNES_LATCH_PIN);  // Idle low
+    gpio_pull_up(SNES_LATCH_PIN);  // Idle high
     
     // Configure CLOCK pin (input with pull-up)
     // SNES CLOCK idles high between polling
